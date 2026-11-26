@@ -1,5 +1,6 @@
 import { CalendarClock, CheckCircle2, Copy, Flag, ListChecks, MessageSquareText, MoreHorizontal, MoveRight, Pencil, Timer, Trash2 } from 'lucide-react'
-import { dueLabel, dueTone, formatRange } from '../../lib/dates'
+import { formatRange } from '../../lib/dates'
+import { cardDueLabel, cardDueTone } from '../../lib/insights'
 import { priorityLabels, typeLabels, type Card, type Column, type Discipline } from '../../lib/types'
 import { DisciplineTag } from '../disciplines/DisciplineIcon'
 import { MiniChico, type MiniState } from '../../mascot/MiniChico'
@@ -21,7 +22,7 @@ type Props = {
 /** Conteúdo visual de uma demanda no quadro. Usado na coluna e no "fantasma" do arraste. */
 export function CardTile({ card, done, mini, discipline, columns, onOpen, onMove, onDuplicate, onDelete }: Props) {
   const tasksDone = card.tasks.filter((task) => task.done).length
-  const tone = done ? 'done' : dueTone(card.due)
+  const tone = done ? 'done' : cardDueTone(card)
   const timing = card.tasks.some((task) => task.timerStartedAt)
   const range = card.dueStart && card.dueStart !== card.due
   return (
@@ -57,7 +58,7 @@ export function CardTile({ card, done, mini, discipline, columns, onOpen, onMove
           {card.due && (
             <span className={`due due--${tone}`} title={range ? formatRange(card.dueStart, card.due) : undefined}>
               {done ? <CheckCircle2 size={14} aria-hidden /> : <CalendarClock size={14} aria-hidden />}
-              {done ? formatRange(card.dueStart, card.due) : range ? formatRange(card.dueStart, card.due) : dueLabel(card.due)}
+              {done ? formatRange(card.dueStart, card.due) : tone === 'extended' ? cardDueLabel(card) : range ? formatRange(card.dueStart, card.due) : cardDueLabel(card)}
             </span>
           )}
           {!card.due && done && <span className="due due--done"><CheckCircle2 size={14} aria-hidden /> Concluída</span>}

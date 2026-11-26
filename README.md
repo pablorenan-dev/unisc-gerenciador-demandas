@@ -2,6 +2,8 @@
 
 Kanban e calendário para organizar trabalhos, provas e leituras da faculdade. O mascote é o Chiquinho, um gato de verdade (a foto é dele).
 
+Quando o prazo do card já passou, mas há uma tarefa pendente com data posterior ainda em dia (hoje ou depois), o card fica laranja: **Atrasada · tarefas em dia**. Se outra tarefa pendente estiver atrasada, continua valendo o alerta de atraso. Tarefas concluídas não entram nessa conta. O resumo, o calendário e o plano de foco compartilham essa regra; nesse estado o Chiquinho usa a foto desconfiada, sem preocupação. A data original do card e os lembretes do Telegram são mantidos. Não requer migration adicional.
+
 SPA em React + Vite + TypeScript. O frontend fala direto com o Supabase (Auth + Postgres); não há servidor próprio. A autorização é feita pela RLS do banco, nunca pelo frontend.
 
 ## Rodar localmente
@@ -20,7 +22,13 @@ Pomodoro: fica na visão Foco (atalho `4`). Continua contando ao trocar de tela 
 
 ## Banco de dados
 
-Execute as migrations de `supabase/migrations/` em ordem, no SQL Editor do Supabase (`0001` a `0014`). Todas são aditivas.
+Execute as migrations de `supabase/migrations/` em ordem, no SQL Editor do Supabase (`0001` a `0017`). Todas são aditivas.
+
+A [0015_task_details.sql](supabase/migrations/0015_task_details.sql) adiciona descrição e observações em texto às tarefas, com limite de 5000 caracteres por campo. O prazo individual usa a coluna `data_limite`, que já existia. Use a seta abaixo da tarefa para expandir sua descrição e conversa. Título, prazo e descrição são editados clicando no próprio texto; o check salva e o X ou Escape cancela. Enter salva título/prazo; Ctrl+Enter salva a descrição. É possível abrir várias tarefas e recolhê-las sem perder rascunhos. O prazo é independente da entrega da demanda e não altera o calendário ou os lembretes dela. Antes de aplicar a migration, o checklist, os timers e a edição de prazos continuam funcionando, mas a descrição fica indisponível.
+
+A [0016_task_comments.sql](supabase/migrations/0016_task_comments.sql) cria os comentários por tarefa, com autor, data/hora e até 5000 caracteres por entrada. Eles aparecem em uma timeline abaixo da descrição, com os mais recentes primeiro e o compositor no topo. Observações antigas continuam visíveis no fim do histórico. Os comentários são salvos separadamente dos campos e timers, com acesso restrito aos membros do quadro; apenas donos e editores podem enviar. Ao excluir a tarefa, seus comentários são excluídos em cascata.
+
+A [0017_task_comment_threads.sql](supabase/migrations/0017_task_comment_threads.sql) adiciona respostas aninhadas e edição/exclusão dos próprios comentários, exigindo que o autor continue sendo dono ou editor do quadro. Respostas ficam conectadas abaixo do comentário original, com as mais recentes primeiro em cada nível. Ao excluir, o texto é removido; se houver respostas, fica um marcador “Comentário excluído” para preservar o contexto da conversa. O banco impede responder a comentários de outra tarefa ou alterar autor, vínculo e data original. Sem a 0017, os comentários anteriores continuam sendo lidos e novos comentários simples podem ser enviados, mas respostas e edição ficam indisponíveis.
 
 A `0009_integrity_and_account_deletion.sql` adiciona:
 - trigger que impede um card de apontar para a coluna de outro quadro;

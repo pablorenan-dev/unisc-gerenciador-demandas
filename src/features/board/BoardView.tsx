@@ -4,7 +4,7 @@ import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities'
 import { ArrowLeft, ArrowRight, MoreHorizontal, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useOutletContext } from 'react-router-dom'
-import { countActiveFilters, isDone } from '../../lib/insights'
+import { cardDueTone, countActiveFilters, isDone } from '../../lib/insights'
 import { byPosition } from '../../lib/order'
 import { COLUMN_TITLE_MAX, columnColors, TITLE_MAX, type Card, type Column, type Discipline } from '../../lib/types'
 import { isRunning } from '../../lib/pomodoro'
@@ -156,7 +156,7 @@ export default function BoardView() {
         <DragOverlay dropAnimation={{ duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' }}>
           {activeCard && (() => {
             const done = isDone(activeCard, columns)
-            return <article className={`card card--overlay ${done ? 'card--done' : ''}`}><CardTile card={activeCard} done={done} discipline={disciplineById.get(activeCard.disciplineId ?? '')} /></article>
+            return <article className={`card card--overlay ${done ? 'card--done' : cardDueTone(activeCard) === 'extended' ? 'card--extended' : ''}`}><CardTile card={activeCard} done={done} discipline={disciplineById.get(activeCard.disciplineId ?? '')} /></article>
           })()}
         </DragOverlay>
       </DndContext>
@@ -268,7 +268,7 @@ function SortableCard({ card, busy, discipline, columns, onOpen, onMove, onDupli
   const celebrating = useCelebration(card.id, done)
   const mini = miniState({ celebrating, done, working: busy || card.tasks.some((task) => task.timerStartedAt) })
   return (
-    <article ref={setNodeRef} className={`card ${isDragging ? 'card--ghost' : ''} ${done ? 'card--done' : ''} ${celebrating ? 'card--celebrate' : ''}`} style={{ transform: CSS.Translate.toString(transform), transition }}
+    <article ref={setNodeRef} className={`card ${isDragging ? 'card--ghost' : ''} ${done ? 'card--done' : cardDueTone(card) === 'extended' ? 'card--extended' : ''} ${celebrating ? 'card--celebrate' : ''}`} style={{ transform: CSS.Translate.toString(transform), transition }}
       {...attributes} {...listeners} aria-roledescription="demanda arrastável"
       onClick={onOpen}
       onKeyDown={(event) => {

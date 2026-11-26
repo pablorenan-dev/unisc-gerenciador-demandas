@@ -10,6 +10,7 @@ vi.mock('./lib/images', async (importOriginal) => ({
 import App from './App'
 import { pomodoro } from './state/pomodoro'
 import { createDemoApi } from './lib/api'
+import { addDays, toISODate } from './lib/dates'
 
 async function open(path = '/', options: { empty?: boolean } = {}) {
   const user = userEvent.setup()
@@ -21,6 +22,43 @@ async function open(path = '/', options: { empty?: boolean } = {}) {
 const views = () => within(screen.getByRole('navigation', { name: 'Visões do quadro' }))
 
 describe('fluxos principais', () => {
+  it('atualiza o card laranja e o humor ao editar o prazo da tarefa, sem mudar a data do card', async () => {
+    const api = createDemoApi({ empty: true })
+    const [board] = await api.listBoards()
+    const { columns } = await api.loadBoard(board.id)
+    const yesterday = toISODate(addDays(new Date(), -1))
+    const tomorrow = toISODate(addDays(new Date(), 1))
+    const created = await api.createCard(board.id, {
+      column: columns[0].id, position: 1000, title: 'Revisão final', description: '', disciplineId: null, discipline: '',
+      type: 'trabalho', priority: 'media', dueStart: '', due: yesterday, labels: [], notesCount: 0,
+      tasks: [{ id: '00000000-0000-4000-8000-000000000099', title: 'Enviar revisão', description: '', observations: '', due: tomorrow, done: false, elapsedSeconds: 0, timerStartedAt: null }],
+    })
+    const user = userEvent.setup()
+    render(<App api={api} initialPath={`/q/${board.id}`} />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'O card venceu, mas as tarefas estão em dia.' })).toBeInTheDocument()
+    expect(document.querySelector('.hero .cat')).toHaveClass('cat--skeptical')
+    expect(screen.getByRole('button', { name: 'Fazer carinho no Chiquinho' }).querySelector('.cat')).toHaveClass('cat--skeptical')
+    expect(screen.getByRole('button', { name: 'Fazer carinho no Chiquinho' }).querySelector('img')).toHaveAttribute('src', expect.stringContaining('desconfiado'))
+    await user.click(views().getByRole('link', { name: /kanban/i }))
+    await screen.findByRole('heading', { name: 'Revisão final', level: 3 })
+    const tile = () => screen.getByRole('heading', { name: 'Revisão final', level: 3 }).closest('article')!
+    expect(tile()).toHaveClass('card--extended')
+    expect(within(tile()).getByText('Atrasada · tarefas em dia')).toBeInTheDocument()
+    expect(tile().querySelector('.card__cat')).toHaveClass('mini-chico--idle')
+    expect(tile().querySelector('img')).not.toBeInTheDocument()
+    await user.click(within(tile()).getByRole('heading', { name: 'Revisão final' }))
+    const dialog = await screen.findByRole('dialog', { name: /Revisão final/ })
+    await user.click(within(dialog).getByRole('button', { name: 'Editar prazo da tarefa' }))
+    fireEvent.change(within(dialog).getByLabelText('Prazo da tarefa'), { target: { value: yesterday } })
+    await user.click(within(dialog).getByRole('button', { name: 'Salvar prazo da tarefa' }))
+    await waitFor(() => expect(tile()).not.toHaveClass('card--extended'))
+    expect((await api.loadBoard(board.id)).cards.find((card) => card.id === created.id)?.due).toBe(yesterday)
+    await user.click(within(dialog).getAllByRole('button', { name: 'Fechar' })[0])
+    await user.click(views().getByRole('link', { name: /visão geral/i }))
+    expect(await screen.findByRole('heading', { level: 1, name: /1 demanda atrasada/ })).toBeInTheDocument()
+    expect(document.querySelector('.hero .cat')).toHaveClass('cat--worried')
+  })
+
   it('abre na visão geral com o resumo do que focar', async () => {
     await open()
     expect(await screen.findByRole('heading', { level: 1, name: /demanda atrasada/i })).toBeInTheDocument()

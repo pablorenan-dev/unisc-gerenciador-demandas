@@ -7,6 +7,10 @@ export type CardType = 'trabalho' | 'prova' | 'seminario' | 'leitura' | 'projeto
 export type Task = {
   id: string
   title: string
+  description: string
+  observations: string
+  /** Dia de entrega (AAAA-MM-DD); vazio significa sem prazo. Independente do prazo da demanda. */
+  due: string
   done: boolean
   elapsedSeconds: number
   timerStartedAt: string | null
@@ -34,6 +38,8 @@ export type Card = {
 }
 
 export type Note = { id: string; cardId: string; authorId: string; content: StoredBlock[]; createdAt: string; updatedAt: string }
+export type TaskComment = { id: string; taskId: string; authorId: string; parentId: string | null; text: string; createdAt: string; updatedAt: string; deletedAt: string | null }
+export type TaskCommentsData = { comments: TaskComment[]; threadsReady: boolean }
 export type Profile = { avatarPath: string | null }
 export type Bucket = 'avatars' | 'card-images'
 
@@ -49,6 +55,7 @@ export type Board = { id: string; name: string }
 export type CardInput = Omit<Card, 'id' | 'position'> & { position?: number }
 
 export const TITLE_MAX = 200
+export const TASK_TEXT_MAX = 5000
 export const COLUMN_TITLE_MAX = 80
 export const BOARD_NAME_MAX = 120
 export const DISCIPLINE_NAME_MAX = 120

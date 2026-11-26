@@ -34,7 +34,7 @@ export function Companion({ fallbackMood = 'idle' }: { fallbackMood?: Mood }) {
       if (document.visibilityState !== 'visible' || speaking.current || Math.random() > 0.5) return
       const options = idlePhrases.filter((phrase) => phrase !== last)
       last = options[Math.floor(Math.random() * options.length)]
-      catSay(last, 'idle', 6000)
+      catSay(last, null, 6000)
     }, 15000)
     return () => window.clearInterval(timer)
   }, [prefs.chatter, focusing])

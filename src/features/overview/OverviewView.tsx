@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { AlertTriangle, ArrowRight, CalendarClock, CheckCircle2, CircleDashed, Plus } from 'lucide-react'
 import { useNavigate, useOutletContext } from 'react-router-dom'
-import { dueLabel, dueTone, isWeekend, parseISODate } from '../../lib/dates'
-import { briefing, isDone, summarize } from '../../lib/insights'
+import { dueLabel, isWeekend, parseISODate } from '../../lib/dates'
+import { briefing, cardDueLabel, cardDueTone, isDone, summarize } from '../../lib/insights'
 import type { Card } from '../../lib/types'
 import { Chiquinho } from '../../mascot/Chiquinho'
 import { DisciplineIcon } from '../disciplines/DisciplineIcon'
@@ -22,7 +22,7 @@ export function OverviewView() {
   const [weekendMode] = useState(() => isWeekend() || new Date().getDay() === 5)
   const summary = useMemo(() => summarize(store.cards, store.columns), [store.cards, store.columns])
   const brief = briefing(summary)
-  const focus: Card[] = [...summary.late, ...summary.today, ...summary.week].slice(0, 8)
+  const focus: Card[] = [...summary.late, ...summary.today, ...summary.extended, ...summary.week].slice(0, 8)
   const kanban = `/q/${board.id}/kanban`
   const openCards = useMemo(() => store.cards.filter((card) => !isDone(card, store.columns)), [store.cards, store.columns])
   const openFiltered = (status: 'open' | 'done') => { clearFilters(); setFilters({ status }); navigate(kanban) }
@@ -45,6 +45,7 @@ export function OverviewView() {
       <section className="stats" aria-label="Resumo do quadro">
         <button type="button" className="stat" onClick={() => openFiltered('open')}><CircleDashed size={20} aria-hidden /><strong>{summary.open}</strong><span>Abertas</span></button>
         <div className={`stat ${summary.late.length ? 'stat--danger' : ''}`}><AlertTriangle size={20} aria-hidden /><strong>{summary.late.length}</strong><span>Atrasadas</span></div>
+        {summary.extended.length > 0 && <div className="stat stat--extended"><CalendarClock size={20} aria-hidden /><strong>{summary.extended.length}</strong><span>Atrasadas · tarefas em dia</span></div>}
         <button type="button" className="stat" onClick={() => navigate(`/q/${board.id}/calendario`)}><CalendarClock size={20} aria-hidden /><strong>{summary.today.length + summary.week.length}</strong><span>Próximos 7 dias</span></button>
         <button type="button" className="stat stat--ok" onClick={() => openFiltered('done')}><CheckCircle2 size={20} aria-hidden /><strong>{summary.done}</strong><span>Concluídas</span></button>
       </section>
@@ -61,9 +62,9 @@ export function OverviewView() {
                 return (
                   <li key={card.id}>
                     <button type="button" className="focus-item" onClick={() => openCard(card.id)}>
-                      <span className={`datebox datebox--${dueTone(card.due)}`} aria-hidden><strong>{date?.getDate()}</strong><small>{date?.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</small></span>
+                      <span className={`datebox datebox--${cardDueTone(card)}`} aria-hidden><strong>{date?.getDate()}</strong><small>{date?.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '')}</small></span>
                       <span className="focus-item__text"><strong>{card.title}</strong><small>{card.discipline || 'Sem disciplina'}</small></span>
-                      <span className={`due due--${dueTone(card.due)}`}>{dueLabel(card.due)}</span>
+                      <span className={`due due--${cardDueTone(card)}`}>{cardDueLabel(card)}</span>
                     </button>
                   </li>
                 )

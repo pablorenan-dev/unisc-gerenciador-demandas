@@ -101,7 +101,7 @@ const UNDO_MS = 5000
 /** Intervalo mínimo entre duas atualizações silenciosas do quadro ao voltar para a aba. */
 const REFRESH_MIN_MS = 30_000
 
-const emptyData: BoardData = { columns: [], cards: [], disciplines: [], disciplinesReady: true, notesReady: true }
+const emptyData: BoardData = { columns: [], cards: [], disciplines: [], disciplinesReady: true, notesReady: true, taskDetailsReady: true }
 
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase('pt-BR') === b.trim().toLocaleLowerCase('pt-BR')
 const byName = (a: Discipline, b: Discipline) => a.name.localeCompare(b.name, 'pt-BR')
@@ -432,7 +432,7 @@ export function useBoard(api: Api, boardId: string | undefined) {
     }
   }, [api, boardId, commit, optimistic])
 
-  return { status, columns: data.columns as Column[], cards: data.cards, disciplines: data.disciplines, disciplinesReady: data.disciplinesReady, notesReady: data.notesReady, ...actions }
+  return { status, columns: data.columns as Column[], cards: data.cards, disciplines: data.disciplines, disciplinesReady: data.disciplinesReady, notesReady: data.notesReady, taskDetailsReady: data.taskDetailsReady, ...actions }
 }
 
 export type BoardStore = ReturnType<typeof useBoard>

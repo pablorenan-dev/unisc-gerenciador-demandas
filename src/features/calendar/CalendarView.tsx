@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useOutletContext } from 'react-router-dom'
-import { addDays, dueLabel, dueTone, parseISODate, startOfWeek, toISODate } from '../../lib/dates'
-import { isDone } from '../../lib/insights'
+import { addDays, parseISODate, startOfWeek, toISODate } from '../../lib/dates'
+import { cardDueLabel, cardDueTone, isDone } from '../../lib/insights'
 import type { Card } from '../../lib/types'
 import { Chiquinho } from '../../mascot/Chiquinho'
 import type { BoardContext } from '../shell/BoardLayout'
@@ -73,9 +73,9 @@ export default function CalendarView() {
               return (
                 <li key={card.id}>
                   <button type="button" className="focus-item" onClick={() => openCard(card.id)}>
-                    <span className={`datebox datebox--${done ? 'done' : dueTone(card.due)}`} aria-hidden><strong>{date?.getDate()}</strong><small>{date?.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</small></span>
+                    <span className={`datebox datebox--${done ? 'done' : cardDueTone(card)}`} aria-hidden><strong>{date?.getDate()}</strong><small>{date?.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</small></span>
                     <span className="focus-item__text"><strong>{card.title}</strong><small>{card.discipline || 'Sem disciplina'}</small></span>
-                    <span className={`due due--${done ? 'done' : dueTone(card.due)}`}>{done ? 'Concluída' : dueLabel(card.due)}</span>
+                    <span className={`due due--${done ? 'done' : cardDueTone(card)}`}>{done ? 'Concluída' : cardDueLabel(card)}</span>
                   </button>
                 </li>
               )
@@ -98,7 +98,7 @@ export default function CalendarView() {
                     <button type="button" className="day__add" onClick={() => openNew({ due: key })} aria-label={`Nova demanda para ${date.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}`}><Plus size={14} aria-hidden /></button>
                   </div>
                   {cards.slice(0, limit).map((card) => (
-                    <button key={card.id} type="button" className={`event event--${isDone(card, store.columns) ? 'done' : dueTone(card.due)}`} onClick={() => openCard(card.id)} title={card.title}>{card.title}</button>
+                    <button key={card.id} type="button" className={`event event--${isDone(card, store.columns) ? 'done' : cardDueTone(card)}`} onClick={() => openCard(card.id)} title={`${card.title} · ${isDone(card, store.columns) ? 'Concluída' : cardDueLabel(card)}`}>{card.title}</button>
                   ))}
                   {cards.length > limit && <button type="button" className="event event--more" onClick={() => { setCursor(date); setMode('week') }}>+{cards.length - limit} mais</button>}
                 </div>

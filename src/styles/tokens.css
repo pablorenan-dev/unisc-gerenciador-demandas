@@ -61,6 +61,8 @@
   --danger: #ff8370;
   --danger-solid: #d9442f;
   --danger-soft: #ff837024;
+  --warning: #ffad66;
+  --warning-soft: #f5822026;
   --info: #74c9c9;
   --info-soft: #74c9c924;
   --overlay: #0a0807b3;
@@ -93,6 +95,8 @@
   --danger: #b93824;
   --danger-solid: #c8402d;
   --danger-soft: #c8402d1f;
+  --warning: #a44908;
+  --warning-soft: #ed761c24;
   --info: #1b7272;
   --info-soft: #1f7f7f1f;
   --overlay: #2a211980;

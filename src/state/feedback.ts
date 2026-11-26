@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 /** Humor do Chiquinho: define adereço, animação e tom das falas. */
-export type Mood = 'idle' | 'happy' | 'party' | 'sleepy' | 'worried' | 'oops' | 'thinking' | 'curious'
+export type Mood = 'idle' | 'happy' | 'party' | 'sleepy' | 'worried' | 'skeptical' | 'oops' | 'thinking' | 'curious'
 
 export type Toast = {
   id: number
@@ -11,7 +11,8 @@ export type Toast = {
   action?: { label: string; run: () => void }
 }
 
-export type Speech = { id: number; text: string; mood: Mood }
+/** `null` acompanha o humor atual do quadro, sem congelar a expressão na hora da fala. */
+export type Speech = { id: number; text: string; mood: Mood | null }
 
 type State = { toasts: Toast[]; speech: Speech | null }
 
@@ -50,7 +51,7 @@ export const toast = {
 }
 
 /** Faz o Chiquinho reagir no cantinho da tela (balão + adereço). */
-export function catSay(text: string, mood: Mood = 'idle', duration = 5200) {
+export function catSay(text: string, mood: Mood | null = null, duration = 5200) {
   sequence += 1
   if (speechTimer) window.clearTimeout(speechTimer)
   update({ ...state, speech: { id: sequence, text, mood } })

@@ -1,4 +1,4 @@
-import { daysUntil, isWeekend } from './dates'
+import { daysUntil, dueLabel, dueTone, isWeekend, type DueTone } from './dates'
 import type { Mood } from '../state/feedback'
 import type { Card, CardType, Column, Priority, Task } from './types'
 
@@ -7,6 +7,20 @@ export function isDone(card: Card, columns: Column[]): boolean {
   const last = columns[columns.length - 1]
   if (last && columns.length > 1 && card.column === last.id) return true
   return card.tasks.length > 0 && card.tasks.every((task) => task.done)
+}
+
+/** O prazo do card venceu, mas ainda há tarefas com um prazo posterior em dia. */
+export function cardDueTone(card: Card, now: Date = new Date()): DueTone | 'extended' {
+  const tone = dueTone(card.due, now)
+  if (tone !== 'late') return tone
+  const pending = card.tasks.filter((task) => !task.done)
+  const hasLateTask = pending.some((task) => { const days = daysUntil(task.due, now); return days !== null && days < 0 })
+  const hasLaterTask = pending.some((task) => task.due > card.due && (daysUntil(task.due, now) ?? -1) >= 0)
+  return hasLaterTask && !hasLateTask ? 'extended' : tone
+}
+
+export function cardDueLabel(card: Card, now: Date = new Date()): string {
+  return cardDueTone(card, now) === 'extended' ? 'Atrasada · tarefas em dia' : dueLabel(card.due, now)
 }
 
 /** Tempo registrado na tarefa, em segundos, contando o timer que estiver rodando. */
@@ -51,6 +65,8 @@ export type Summary = {
   done: number
   open: number
   late: Card[]
+  /** Prazo do card vencido, com tarefas ainda no prazo. */
+  extended: Card[]
   today: Card[]
   /** Abertas com prazo de amanhã até 7 dias. */
   week: Card[]
@@ -68,7 +84,8 @@ export function summarize(cards: Card[], columns: Column[], now: Date = new Date
     total: cards.length,
     done,
     open: open.length,
-    late: withDays.filter((item) => item.days !== null && item.days < 0).map((item) => item.card).sort(byDue),
+    late: open.filter((card) => cardDueTone(card, now) === 'late').sort(byDue),
+    extended: open.filter((card) => cardDueTone(card, now) === 'extended').sort(byDue),
     today: withDays.filter((item) => item.days === 0).map((item) => item.card),
     week: withDays.filter((item) => item.days !== null && item.days >= 1 && item.days <= 7).map((item) => item.card).sort(byDue),
     undated: withDays.filter((item) => item.days === null).length,
@@ -85,6 +102,7 @@ export function briefing(summary: Summary, now: Date = new Date()): { mood: Mood
   if (summary.open === 0) return { mood: 'party', title: 'Zerou tudo!', text: 'Nenhuma demanda aberta. Pode deitar no sofá igual eu.' }
   if (summary.late.length) return { mood: 'worried', title: `${plural(summary.late.length, 'demanda atrasada', 'demandas atrasadas')}.`, text: `Comece por "${summary.late[0].title}". Uma de cada vez, sem pânico.` }
   if (summary.today.length) return { mood: 'worried', title: `${plural(summary.today.length, 'entrega', 'entregas')} para hoje.`, text: `Foco em "${summary.today[0].title}". Depois a gente descansa.` }
+  if (summary.extended.length) return { mood: 'skeptical', title: 'O card venceu, mas as tarefas estão em dia.', text: `${plural(summary.extended.length, 'demanda com tarefas', 'demandas com tarefas')} ainda no prazo. Tô de olho, mas sem preocupação.` }
   if (summary.week.length) {
     const first = summary.week[0]
     const days = daysUntil(first.due, now) ?? 0
@@ -160,6 +178,8 @@ export type Plan = {
   weekend: boolean
   /** Atrasadas: resolver primeiro. */
   overdue: PlanItem[]
+  /** Cards vencidos com tarefas ainda no prazo. */
+  extended: PlanItem[]
   /** Com entrega de hoje até 7 dias. */
   upcoming: PlanItem[]
   /** Já começadas (fora da primeira coluna) sem prazo próximo: boas para adiantar. */
@@ -185,9 +205,10 @@ export function buildPlan(cards: Card[], columns: Column[], now: Date = new Date
   const open = cards.filter((card) => !isDone(card, columns))
   const byUrgency = (a: Card, b: Card) => (a.due || '9999').localeCompare(b.due || '9999') || priorityRank[a.priority] - priorityRank[b.priority]
   const days = (card: Card) => daysUntil(card.due, now)
-  const overdue = open.filter((card) => { const left = days(card); return left !== null && left < 0 }).sort(byUrgency)
+  const overdue = open.filter((card) => cardDueTone(card, now) === 'late').sort(byUrgency)
+  const extended = open.filter((card) => cardDueTone(card, now) === 'extended').sort(byUrgency)
   const upcoming = open.filter((card) => { const left = days(card); return left !== null && left >= 0 && left <= 7 }).sort(byUrgency)
-  const taken = new Set([...overdue, ...upcoming].map((card) => card.id))
+  const taken = new Set([...overdue, ...upcoming, ...extended].map((card) => card.id))
   const firstColumn = columns[0]?.id
   const advance = open
     .filter((card) => !taken.has(card.id) && (card.column !== firstColumn || card.tasks.some((task) => task.done)))
@@ -196,8 +217,9 @@ export function buildPlan(cards: Card[], columns: Column[], now: Date = new Date
   return {
     weekend: isWeekend(now) || now.getDay() === 5,
     overdue: overdue.map(toPlanItem),
+    extended: extended.map(toPlanItem),
     upcoming: upcoming.map(toPlanItem),
     advance: advance.map(toPlanItem),
-    total: overdue.length + upcoming.length + advance.length,
+    total: overdue.length + upcoming.length + extended.length + advance.length,
   }
 }

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Check, Clock3, Plus, Timer } from 'lucide-react'
 import { useOutletContext } from 'react-router-dom'
-import { dueLabel, dueTone, formatDuration } from '../../lib/dates'
-import { buildPlan, finishTask, type PlanItem } from '../../lib/insights'
+import { formatDuration } from '../../lib/dates'
+import { buildPlan, cardDueLabel, cardDueTone, finishTask, type PlanItem } from '../../lib/insights'
 import type { PomodoroLink } from '../../lib/pomodoro'
 import { pomodoro, usePomodoro } from '../../state/pomodoro'
 import { PomodoroPanel } from './Pomodoro'
@@ -24,8 +24,8 @@ export default function FocusView() {
 
   const steps = plan.overdue.length + plan.upcoming.length
   const linkOf = (item: PlanItem): PomodoroLink => ({ boardId: board.id, cardId: item.card.id, cardTitle: item.card.title, taskId: item.nextTask?.id ?? null, taskTitle: item.nextTask?.title ?? null })
-  const candidates = [...plan.overdue, ...plan.upcoming, ...plan.advance].map(linkOf)
-  const mood: Mood = store.cards.length === 0 ? 'sleepy' : plan.total === 0 ? 'party' : plan.overdue.length ? 'worried' : steps ? 'curious' : 'happy'
+  const candidates = [...plan.overdue, ...plan.upcoming, ...plan.extended, ...plan.advance].map(linkOf)
+  const mood: Mood = store.cards.length === 0 ? 'sleepy' : plan.total === 0 ? 'party' : plan.overdue.length ? 'worried' : plan.extended.length ? 'skeptical' : steps ? 'curious' : 'happy'
   const title = plan.weekend ? 'Plano do fim de semana' : 'Plano de foco'
   const lead = store.cards.length === 0
     ? 'Ainda não há demandas. Crie a primeira e eu monto o plano.'
@@ -35,7 +35,7 @@ export default function FocusView() {
         ? `Comece ${plan.overdue.length === 1 ? 'pela atrasada' : `pelas ${plan.overdue.length} atrasadas`}; depois siga a ordem abaixo. Um passo de cada vez.`
         : steps
           ? `${steps} ${steps === 1 ? 'entrega' : 'entregas'} nos próximos 7 dias. A ordem abaixo já está por prazo.`
-          : 'Sem prazos apertados. Bom momento para adiantar o que já começou.'
+          : plan.extended.length ? 'O prazo do card passou, mas as tarefas ainda estão em dia. Vamos acompanhando.' : 'Sem prazos apertados. Bom momento para adiantar o que já começou.'
 
   function completeStep(item: PlanItem) {
     const { card, nextTask } = item
@@ -66,7 +66,7 @@ export default function FocusView() {
                 <div className="plan-item__meta">
                   <span className={`chip chip--${card.type}`}>{typeLabels[card.type]}</span>
                   {card.discipline && <span>{card.discipline}</span>}
-                  {card.due && <span className={`due due--${dueTone(card.due)}`}>{dueLabel(card.due)}</span>}
+                  {card.due && <span className={`due due--${cardDueTone(card)}`}>{cardDueLabel(card)}</span>}
                   {card.tasks.length > 0 && <span>{done}/{card.tasks.length} tarefas</span>}
                   {item.spentSeconds > 0 && <span className="plan-item__time"><Clock3 size={13} aria-hidden /> {formatDuration(item.spentSeconds)}</span>}
                 </div>
@@ -111,7 +111,8 @@ export default function FocusView() {
       <PomodoroPanel candidates={candidates} />
       {section('1. Resolver primeiro', 'atrasadas', plan.overdue, 1)}
       {section(`${plan.overdue.length ? '2' : '1'}. Entregas da semana`, 'vencem em até 7 dias', plan.upcoming, plan.overdue.length + 1)}
-      {section('Se sobrar tempo, adiante', 'já começadas, sem prazo próximo', plan.advance, plan.overdue.length + plan.upcoming.length + 1)}
+      {section('Acompanhar as tarefas', 'card atrasado · tarefas em dia', plan.extended, plan.overdue.length + plan.upcoming.length + 1)}
+      {section('Se sobrar tempo, adiante', 'já começadas, sem prazo próximo', plan.advance, plan.overdue.length + plan.upcoming.length + plan.extended.length + 1)}
     </div>
   )
 }

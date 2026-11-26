@@ -36,6 +36,8 @@ export function Dialog({ title, eyebrow, onClose, size = 'md', children, footer,
       const all = document.querySelectorAll('[role="dialog"]')
       if (all[all.length - 1] !== node) return
       if (event.key === 'Escape') {
+        // O primeiro Escape cancela o editor inline; o próximo pode fechar o diálogo.
+        if (event.target instanceof Element && event.target.closest('[data-inline-editor]')) return
         event.stopPropagation()
         onCloseRef.current()
         return

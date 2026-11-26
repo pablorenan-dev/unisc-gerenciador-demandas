@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import desconfiado from '../assets/chiquinho/desconfiado.png'
 import rosto96 from '../assets/chiquinho/rosto-96.webp'
 import rosto256 from '../assets/chiquinho/rosto-256.webp'
 import rosto512 from '../assets/chiquinho/rosto-512.webp'
@@ -26,7 +27,7 @@ type Props = {
   className?: string
 }
 
-/** Quatro fotos reais do Chiquinho, cada uma em três tamanhos. */
+/** Fotos reais do Chiquinho. */
 const faces = {
   rosto: [rosto96, rosto256, rosto512],
   lingua: [lingua96, lingua256, lingua512],
@@ -42,6 +43,7 @@ const faceByMood: Record<Mood, keyof typeof faces> = {
   happy: 'lingua',
   party: 'lingua',
   worried: 'zoiao',
+  skeptical: 'rosto',
   oops: 'zoiao',
   sleepy: 'dormindo',
 }
@@ -76,7 +78,7 @@ export function Chiquinho({ mood = 'idle', size = 64, pose = 'rosto', alt = '', 
   return (
     <span className={`cat cat--${pose} cat--${mood} ${className}`} style={{ '--cat-size': `${size}px` } as CSSProperties}>
       <span className="cat__sticker">
-        <img src={src} srcSet={srcSet} sizes={`${size}px`} alt={alt} width={size} height={face ? size : Math.round(size * 4 / 3)} decoding="async" draggable={false} />
+        <img src={face && mood === 'skeptical' ? desconfiado : src} srcSet={face && mood === 'skeptical' ? undefined : srcSet} sizes={`${size}px`} alt={alt} width={size} height={face ? size : Math.round(size * 4 / 3)} decoding="async" draggable={false} />
       </span>
       <Prop mood={mood} />
     </span>

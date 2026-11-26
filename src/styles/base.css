@@ -88,6 +88,7 @@ textarea.input { resize: vertical; line-height: 1.45; }
 .flag--urgente, .flag--critica { color: var(--danger); }
 .due { display: inline-flex; align-items: center; gap: 5px; padding: 2px 7px; border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 700; color: var(--text-2); white-space: nowrap; }
 .due--late { background: var(--danger-soft); color: var(--danger); }
+.due--extended { background: var(--warning-soft); color: var(--warning); white-space: normal; }
 .due--today, .due--soon { background: var(--accent-soft); color: var(--accent-text); }
 .due--done { background: var(--ok-soft); color: var(--ok); }
 .tasks-count { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-xs); font-weight: 700; color: var(--text-2); }

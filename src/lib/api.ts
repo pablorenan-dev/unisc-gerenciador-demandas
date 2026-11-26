@@ -3,7 +3,8 @@ import { addDays, toISODate } from './dates'
 import { byPosition, STEP } from './order'
 import { AVATAR_PATH, CARD_IMAGE_PATH, parseBlocks, type StoredBlock } from './blocks'
 import { safeIcon } from './disciplines'
-import { defaultColumns, type Board, type Card, type CardInput, type Bucket, type CardType, type Column, type Discipline, type DisciplineInput, type Note, type Priority, type Profile, type Task, type TelegramSettings, type TelegramStatus } from './types'
+import { defaultColumns, TASK_TEXT_MAX, type Board, type Card, type CardInput, type Bucket, type CardType, type Column, type Discipline, type DisciplineInput, type Note, type Priority, type Profile, type Task, type TaskComment, type TaskCommentsData, type TelegramSettings, type TelegramStatus } from './types'
+import { newestCommentFirst } from './taskComments'
 
 export type CardPatch = Partial<Pick<Card, 'title' | 'description' | 'discipline' | 'disciplineId' | 'type' | 'priority' | 'dueStart' | 'due' | 'labels' | 'column' | 'position'>>
 export type ColumnPatch = Partial<Pick<Column, 'title' | 'color' | 'position'>>
@@ -15,6 +16,8 @@ export type BoardData = {
   disciplinesReady: boolean
   /** Falso quando o banco ainda não tem observações e imagens (migration 0012 não aplicada). */
   notesReady: boolean
+  /** Descrição e observações das tarefas disponíveis (migration 0015). */
+  taskDetailsReady: boolean
 }
 
 export type UploadedImage = { blob: Blob; extension: 'webp' | 'jpg' }
@@ -51,6 +54,11 @@ export interface Api {
   createNote(cardId: string, content: StoredBlock[]): Promise<Note>
   updateNote(id: string, content: StoredBlock[]): Promise<Note>
   deleteNote(id: string): Promise<void>
+  /** `null` quando os comentários das tarefas ainda não estão disponíveis (migration 0016). */
+  listTaskComments(taskId: string): Promise<TaskCommentsData | null>
+  createTaskComment(taskId: string, text: string, parentId?: string): Promise<TaskComment>
+  updateTaskComment(id: string, text: string): Promise<TaskComment>
+  deleteTaskComment(id: string): Promise<TaskComment>
   /** `null` quando o banco não tem os lembretes (migration 0013 não aplicada). */
   telegramStatus(): Promise<TelegramStatus | null>
   /** Link de uso único que abre o bot já com o código de conexão. */
@@ -71,16 +79,26 @@ function check<T extends Result>(result: T): T {
   return result
 }
 
-type TaskRow = { id: string; titulo: string; concluida: boolean; tempo_segundos: number | null; timer_iniciado_em: string | null; posicao: number | null; created_at?: string }
+type TaskRow = { id: string; titulo: string; descricao?: string | null; observacoes?: string | null; data_limite: string | null; concluida: boolean; tempo_segundos: number | null; timer_iniciado_em: string | null; posicao: number | null; created_at?: string }
 type CardRow = { id: string; column_id: string; posicao: number; titulo: string; descricao: string | null; disciplina: string | null; discipline_id?: string | null; notes?: { count: number }[]; tipo: CardType; prioridade: Priority; data_inicio: string | null; data_entrega: string | null; labels: string[] | null; created_at?: string; tasks?: TaskRow[] }
 type ColumnRow = { id: string; nome: string; cor: string; posicao: number }
 type DisciplineRow = { id: string; nome: string; icone: string; cor: string }
 type NoteRow = { id: string; card_id: string; author_id: string; conteudo: unknown; created_at: string; updated_at: string }
+type TaskCommentRow = { id: string; task_id: string; author_id: string; texto: string; created_at: string; parent_id?: string | null; updated_at?: string; deleted_at?: string | null }
 
 const NOTE_FIELDS = 'id, card_id, author_id, conteudo, created_at, updated_at'
+const TASK_COMMENT_FIELDS = 'id, task_id, author_id, texto, created_at'
+const TASK_THREAD_FIELDS = `${TASK_COMMENT_FIELDS}, parent_id, updated_at, deleted_at`
 const SIGNED_URL_SECONDS = 3600
 
 const toNote = (row: NoteRow): Note => ({ id: row.id, cardId: row.card_id, authorId: row.author_id, content: parseBlocks(row.conteudo), createdAt: row.created_at, updatedAt: row.updated_at })
+const toTaskComment = (row: TaskCommentRow): TaskComment => ({ id: row.id, taskId: row.task_id, authorId: row.author_id, text: row.texto, createdAt: row.created_at, parentId: row.parent_id ?? null, updatedAt: row.updated_at ?? row.created_at, deletedAt: row.deleted_at ?? null })
+
+function commentText(text: string) {
+  const trimmed = text.trim()
+  if (!trimmed || trimmed.length > TASK_TEXT_MAX) throw new Error('O comentário deve ter entre 1 e 5000 caracteres.')
+  return trimmed
+}
 
 /** Só caminhos no formato esperado de cada bucket chegam ao Storage. */
 const validPath = (bucket: Bucket, path: string) => (bucket === 'avatars' ? AVATAR_PATH : CARD_IMAGE_PATH).test(path)
@@ -93,10 +111,10 @@ const isMissingSchema = (error: { code?: string } | null) => Boolean(error && ['
 const isUnavailable = (error: { code?: string } | null) => isMissingSchema(error) || error?.code === '42501'
 
 const CARD_FIELDS = 'id, column_id, posicao, titulo, descricao, disciplina, tipo, prioridade, data_inicio, data_entrega, labels, created_at'
-const TASK_FIELDS = 'id, titulo, concluida, tempo_segundos, timer_iniciado_em, posicao, created_at'
+const TASK_FIELDS = 'id, titulo, data_limite, concluida, tempo_segundos, timer_iniciado_em, posicao, created_at'
 
 function toTask(row: TaskRow): Task {
-  return { id: row.id, title: row.titulo, done: row.concluida, elapsedSeconds: row.tempo_segundos ?? 0, timerStartedAt: row.timer_iniciado_em }
+  return { id: row.id, title: row.titulo, description: row.descricao ?? '', observations: row.observacoes ?? '', due: row.data_limite ?? '', done: row.concluida, elapsedSeconds: row.tempo_segundos ?? 0, timerStartedAt: row.timer_iniciado_em }
 }
 
 function toCard(row: CardRow): Card {
@@ -144,10 +162,12 @@ function cardPatchToRow(patch: CardPatch, withDisciplineId: boolean) {
   return row
 }
 
-const taskToRow = (cardId: string) => (task: Task, index: number) => ({
+const taskToRow = (cardId: string, withDetails: boolean) => (task: Task, index: number) => ({
   id: task.id,
   card_id: cardId,
   titulo: task.title,
+  ...(withDetails ? { descricao: task.description, observacoes: task.observations } : {}),
+  data_limite: task.due || null,
   concluida: task.done,
   tempo_segundos: task.elapsedSeconds,
   timer_iniciado_em: task.timerStartedAt,
@@ -160,6 +180,10 @@ export function createSupabaseApi(client: SupabaseClient, userId: string): Api {
   let disciplinesReady = true
   let notesReady = true
   let notesProbed = false
+  let taskDetailsReady = true
+  let taskDetailsProbed = false
+  let taskThreadsReady = true
+  const commentFields = (): string => taskThreadsReady ? TASK_THREAD_FIELDS : TASK_COMMENT_FIELDS
   const cardFields = () => (disciplinesReady ? `${CARD_FIELDS}, discipline_id` : CARD_FIELDS)
   const storage = (bucket: Bucket) => client.storage.from(bucket)
 
@@ -222,10 +246,11 @@ export function createSupabaseApi(client: SupabaseClient, userId: string): Api {
       // Colunas, disciplinas e a sondagem das observações não dependem uma da outra: vão juntas,
       // e o quadro abre em duas idas ao servidor em vez de quatro. A sondagem só se repete
       // enquanto a tabela não existir (depois de confirmada, ela não some).
-      const [columnsResult, found, probe] = await Promise.all([
+      const [columnsResult, found, probe, taskProbe] = await Promise.all([
         client.from('columns').select('id, nome, cor, posicao').eq('board_id', id).order('posicao', { ascending: true }),
         client.from('disciplines').select(DISCIPLINE_FIELDS).eq('board_id', id).order('nome', { ascending: true }),
         notesProbed ? null : client.from('notes').select('id').limit(0),
+        taskDetailsProbed ? null : client.from('tasks').select('descricao, observacoes').limit(0),
       ])
       let columnRows = check(columnsResult).data
       if (!columnRows?.length) {
@@ -241,13 +266,20 @@ export function createSupabaseApi(client: SupabaseClient, userId: string): Api {
         notesProbed = notesReady
       }
 
-      const { data: cardRows } = check(await client.from('cards').select(`${cardFields()}, tasks(${TASK_FIELDS})${notesReady ? ', notes(count)' : ''}`).eq('board_id', id).order('posicao', { ascending: true }).order('created_at', { ascending: true }))
+      if (taskProbe) {
+        taskDetailsReady = !isMissingSchema(taskProbe.error)
+        if (taskDetailsReady) check(taskProbe)
+        taskDetailsProbed = taskDetailsReady
+      }
+      const taskFields = taskDetailsReady ? `${TASK_FIELDS}, descricao, observacoes` : TASK_FIELDS
+      const { data: cardRows } = check(await client.from('cards').select(`${cardFields()}, tasks(${taskFields})${notesReady ? ', notes(count)' : ''}`).eq('board_id', id).order('posicao', { ascending: true }).order('created_at', { ascending: true }))
       return {
         columns: ((columnRows ?? []) as ColumnRow[]).map(toColumn),
         cards: ((cardRows ?? []) as unknown as CardRow[]).map(toCard),
         disciplines,
         disciplinesReady,
         notesReady,
+        taskDetailsReady,
       }
     },
 
@@ -279,7 +311,7 @@ export function createSupabaseApi(client: SupabaseClient, userId: string): Api {
     async createCard(boardId, input) {
       const { data } = check(await client.from('cards').insert({ board_id: boardId, ...cardPatchToRow(input, disciplinesReady) }).select(cardFields()).single())
       const card = toCard(data as unknown as CardRow)
-      if (input.tasks.length) check(await client.from('tasks').insert(input.tasks.map(taskToRow(card.id))))
+      if (input.tasks.length) check(await client.from('tasks').insert(input.tasks.map(taskToRow(card.id, taskDetailsReady))))
       return { ...card, tasks: input.tasks, notesCount: 0 }
     },
 
@@ -289,7 +321,8 @@ export function createSupabaseApi(client: SupabaseClient, userId: string): Api {
 
     async saveTasks(cardId, tasks, removedIds) {
       // Grava primeiro, apaga depois: uma falha no meio nunca deixa o card sem tarefas.
-      if (tasks.length) check(await client.from('tasks').upsert(tasks.map(taskToRow(cardId)), { onConflict: 'id' }))
+      if (!taskDetailsReady && tasks.some((task) => task.description || task.observations)) throw new Error('Os detalhes das tarefas ainda não estão disponíveis neste quadro.')
+      if (tasks.length) check(await client.from('tasks').upsert(tasks.map(taskToRow(cardId, taskDetailsReady)), { onConflict: 'id' }))
       if (removedIds.length) check(await client.from('tasks').delete().in('id', removedIds).eq('card_id', cardId))
     },
 
@@ -382,6 +415,41 @@ export function createSupabaseApi(client: SupabaseClient, userId: string): Api {
       check(await client.from('notes').delete().eq('id', id))
     },
 
+    async listTaskComments(taskId) {
+      const comments: TaskComment[] = []
+      const pageSize = 500
+      taskThreadsReady = true
+      for (let offset = 0; ; offset += pageSize) {
+        const read = () => client.from('task_comments').select(commentFields()).eq('task_id', taskId)
+          .order('created_at', { ascending: false }).order('id', { ascending: false }).range(offset, offset + pageSize - 1).returns<TaskCommentRow[]>()
+        let result = await read()
+        if (isMissingSchema(result.error) && taskThreadsReady) {
+          taskThreadsReady = false
+          result = await read()
+        }
+        if (isMissingSchema(result.error)) return null
+        const rows = (check(result).data ?? []) as TaskCommentRow[]
+        comments.push(...rows.map(toTaskComment))
+        if (rows.length < pageSize) return { comments, threadsReady: taskThreadsReady }
+      }
+    },
+
+    async createTaskComment(taskId, text, parentId) {
+      if (parentId && !taskThreadsReady) throw new Error('As respostas ainda não estão disponíveis neste quadro.')
+      const { data } = check(await client.from('task_comments').insert({ task_id: taskId, texto: commentText(text), ...(parentId ? { parent_id: parentId } : {}) }).select(commentFields()).single<TaskCommentRow>())
+      return toTaskComment(data as TaskCommentRow)
+    },
+
+    async updateTaskComment(id, text) {
+      const { data } = check(await client.from('task_comments').update({ texto: commentText(text) }).eq('id', id).select(TASK_THREAD_FIELDS).single())
+      return toTaskComment(data as TaskCommentRow)
+    },
+
+    async deleteTaskComment(id) {
+      const { data } = check(await client.from('task_comments').update({ deleted_at: new Date().toISOString() }).eq('id', id).select(TASK_THREAD_FIELDS).single())
+      return toTaskComment(data as TaskCommentRow)
+    },
+
     async telegramStatus() {
       const { data, error } = await client.rpc('telegram_status')
       if (error && ['PGRST202', '42883'].includes(error.code ?? '')) return null
@@ -431,7 +499,7 @@ export function createSupabaseApi(client: SupabaseClient, userId: string): Api {
 let demoCounter = 0
 const demoId = (prefix: string) => `${prefix}-${(demoCounter += 1)}`
 
-type DemoBoard = Board & Omit<BoardData, 'disciplinesReady' | 'notesReady'>
+type DemoBoard = Board & Omit<BoardData, 'disciplinesReady' | 'notesReady' | 'taskDetailsReady'>
 
 /** Ids no formato uuid (as pastas de imagem usam o id), mas estáveis entre recargas do modo demo. */
 let demoUuidCounter = 0
@@ -440,7 +508,7 @@ const demoUuid = () => `00000000-0000-4000-8000-${String((demoUuidCounter += 1))
 function seedBoard(name: string, withCards: boolean): DemoBoard {
   const columns: Column[] = defaultColumns.map((column, index) => ({ id: demoId('col'), title: column.title, color: column.color, position: (index + 1) * STEP }))
   const day = (offset: number) => toISODate(addDays(new Date(), offset))
-  const task = (title: string, done = false): Task => ({ id: demoId('task'), title, done, elapsedSeconds: 0, timerStartedAt: null })
+  const task = (title: string, done = false): Task => ({ id: demoId('task'), title, description: '', observations: '', due: '', done, elapsedSeconds: 0, timerStartedAt: null })
   const names: [string, Discipline['icon'], string][] = [['Banco de Dados', 'database', '#3b82f6'], ['Estruturas de Dados', 'puzzle', '#b7c95a'], ['Metodologia', 'graduation', '#a8a29e'], ['Compiladores', 'braces', '#f5a524'], ['Engenharia de Software', 'layers', '#a78bfa'], ['Inteligência Artificial', 'brain', '#ec4899']]
   const disciplines: Discipline[] = !withCards ? [] : names.map(([name, icon, color]) => ({ id: demoId('disc'), name, icon, color }))
   const base = { description: '', labels: [], dueStart: '', disciplineId: null as string | null, notesCount: 0 }
@@ -466,6 +534,7 @@ export function createDemoApi(options: { empty?: boolean } = {}): Api {
   let avatarPath: string | null = null
   let telegram: TelegramStatus = { configured: true, linked: false, username: null, firstName: null, enabled: true, remindHour: 19, daysAhead: 2, timezone: 'America/Sao_Paulo' }
   const notes: Note[] = []
+  const taskComments: TaskComment[] = []
   if (!options.empty) {
     const compiladores = boards[0].cards[3]
     const when = new Date(Date.now() - 26 * 3600 * 1000).toISOString()
@@ -494,7 +563,7 @@ export function createDemoApi(options: { empty?: boolean } = {}): Api {
     async createBoard(name) { const board = seedBoard(name, false); boards.push(board); return { id: board.id, name } },
     async renameBoard(id, name) { find(id).name = name },
     async deleteBoard(id) { boards.splice(boards.findIndex((item) => item.id === id), 1) },
-    async loadBoard(id) { const board = find(id); return clone({ columns: [...board.columns].sort(byPosition), cards: [...board.cards].sort(byPosition), disciplines: board.disciplines, disciplinesReady: true, notesReady: true }) },
+    async loadBoard(id) { const board = find(id); return clone({ columns: [...board.columns].sort(byPosition), cards: [...board.cards].sort(byPosition), disciplines: board.disciplines, disciplinesReady: true, notesReady: true, taskDetailsReady: true }) },
     async createColumn(boardId, title, color, position) { const column = { id: demoId('col'), title, color, position }; find(boardId).columns.push(column); return { ...column } },
     async updateColumn(id, patch) { for (const board of boards) { const column = board.columns.find((item) => item.id === id); if (column) Object.assign(column, patch) } },
     async reorderColumns(boardId, orderedIds) { find(boardId).columns.forEach((column) => { column.position = (orderedIds.indexOf(column.id) + 1) * STEP }) },
@@ -526,6 +595,30 @@ export function createDemoApi(options: { empty?: boolean } = {}): Api {
       return clone(note)
     },
     async deleteNote(id) { notes.splice(notes.findIndex((item) => item.id === id), 1) },
+    async listTaskComments(taskId) {
+      return { comments: clone(taskComments.filter((comment) => comment.taskId === taskId).sort(newestCommentFirst)), threadsReady: true }
+    },
+    async createTaskComment(taskId, text, parentId) {
+      if (!boards.some((board) => board.cards.some((card) => card.tasks.some((task) => task.id === taskId)))) throw new Error('Tarefa não encontrada')
+      if (parentId && !taskComments.some((comment) => comment.id === parentId && comment.taskId === taskId && !comment.deletedAt)) throw new Error('Comentário de origem indisponível')
+      const now = new Date().toISOString()
+      const comment: TaskComment = { id: demoUuid(), taskId, authorId: 'demo', parentId: parentId ?? null, text: commentText(text), createdAt: now, updatedAt: now, deletedAt: null }
+      taskComments.push(comment)
+      return clone(comment)
+    },
+    async updateTaskComment(id, text) {
+      const comment = taskComments.find((item) => item.id === id && item.authorId === 'demo' && !item.deletedAt)
+      if (!comment) throw new Error('Comentário indisponível')
+      Object.assign(comment, { text: commentText(text), updatedAt: new Date().toISOString() })
+      return clone(comment)
+    },
+    async deleteTaskComment(id) {
+      const comment = taskComments.find((item) => item.id === id && item.authorId === 'demo' && !item.deletedAt)
+      if (!comment) throw new Error('Comentário indisponível')
+      const now = new Date().toISOString()
+      Object.assign(comment, { text: 'Comentário excluído.', deletedAt: now, updatedAt: now })
+      return clone(comment)
+    },
     async telegramStatus() { return { ...telegram } },
     async telegramConnect() {
       // No modo demo, a conta "conecta" sozinha alguns segundos depois de abrir o link.

@@ -35,6 +35,8 @@
 
 /* worried: treme, com gota de suor */
 .cat--worried .cat__sticker { animation: cat-shake 0.5s linear infinite; }
+.cat--skeptical.cat--rosto .cat__sticker img { aspect-ratio: 1; object-position: center 42%; }
+.cat--skeptical .cat__sticker { animation: none; transform: rotate(5deg); }
 .cat__prop--drop { top: 6%; right: 2%; width: 17%; animation: drop 1.3s ease-in infinite; }
 @keyframes cat-shake { 0%, 100% { transform: rotate(-4deg) translateX(0); } 25% { transform: rotate(-5deg) translateX(-2%); } 75% { transform: rotate(-3deg) translateX(2%); } }
 @keyframes drop { 0% { opacity: 0; translate: 0 -30%; } 30% { opacity: 1; } 100% { opacity: 0; translate: 0 90%; } }

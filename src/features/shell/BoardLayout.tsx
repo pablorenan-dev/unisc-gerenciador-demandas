@@ -114,7 +114,7 @@ function BoardScreen() {
     greeted.current = board.id
     // Na visão geral o resumo já está no topo da página; repetir no balão seria ruído.
     if (view === 'visao-geral' || view === 'foco') return
-    const timer = window.setTimeout(() => catSay(`${brief.title} ${brief.text}`, brief.mood, 7000), 900)
+    const timer = window.setTimeout(() => catSay(`${brief.title} ${brief.text}`, null, 7000), 900)
     return () => window.clearTimeout(timer)
   }, [store.status, board, brief, view])
 
@@ -180,7 +180,7 @@ function BoardScreen() {
       <PomodoroPill focusPath={`${base}/foco`} hidden={view === 'foco'} />
       <Companion fallbackMood={store.status === 'ready' ? (brief.mood === 'curious' ? 'idle' : brief.mood) : 'thinking'} />
 
-      {selected && <CardDialog key={selected.id} card={selected} columns={store.columns} boardId={board.id} boardName={board.name} notesReady={store.notesReady} onNotesCount={(count) => store.setNotesCount(selected.id, count)} disciplines={store.disciplines} disciplinesReady={store.disciplinesReady} onNewDiscipline={newDiscipline}
+      {selected && <CardDialog key={selected.id} card={selected} columns={store.columns} boardId={board.id} boardName={board.name} notesReady={store.notesReady} taskDetailsReady={store.taskDetailsReady} onNotesCount={(count) => store.setNotesCount(selected.id, count)} disciplines={store.disciplines} disciplinesReady={store.disciplinesReady} onNewDiscipline={newDiscipline}
         onClose={() => setSelectedId(null)} onSave={store.saveCard}
         onDelete={() => { setSelectedId(null); store.deleteCard(selected.id) }}
         onDuplicate={async () => { const copy = await store.duplicateCard(selected.id); if (copy) setSelectedId(copy.id) }} />}

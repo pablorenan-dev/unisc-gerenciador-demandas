@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { safeColor } from './api'
 import { safeIcon, suggestIcon } from './disciplines'
 import { daysUntil, dueLabel, dueTone, formatDuration, parseISODate, startOfWeek, toISODate } from './dates'
-import { briefing, buildPlan, emptyFilters, finishTask, isDone, matchesFilters, summarize, taskSeconds } from './insights'
+import { briefing, buildPlan, cardDueLabel, cardDueTone, emptyFilters, finishTask, isDone, matchesFilters, summarize, taskSeconds } from './insights'
 import { planMove } from './order'
 import { friendlyError } from './supabase'
 import type { Card, Column } from './types'
@@ -45,6 +45,54 @@ describe('datas', () => {
   })
 })
 
+describe('card vencido com tarefas em dia', () => {
+  const task = { id: 't', title: 'Entregar revisão', description: '', observations: '', due: '2026-11-13', done: false, elapsedSeconds: 0, timerStartedAt: null }
+  const item = card({ due: '2026-11-10', tasks: [task] })
+
+  it('fica laranja com uma tarefa posterior em dia, inclusive no dia da entrega', () => {
+    expect(cardDueTone(item, now)).toBe('extended')
+    expect(cardDueLabel(item, now)).toBe('Atrasada · tarefas em dia')
+    expect(cardDueTone(item, new Date(2026, 10, 13, 23, 59))).toBe('extended')
+    expect(cardDueTone(item, new Date(2026, 10, 14))).toBe('late')
+  })
+
+  it('não antecipa o atraso do card nem usa tarefas concluídas ou sem prazo como extensão', () => {
+    expect(cardDueTone({ ...item, due: '2026-11-12' }, now)).toBe('today')
+    expect(cardDueTone({ ...item, due: '' }, now)).toBe('none')
+    expect(cardDueTone({ ...item, tasks: [{ ...task, done: true }, { ...task, id: 'u', due: '' }] }, now)).toBe('late')
+    expect(cardDueTone({ ...item, tasks: [{ ...task, due: '2026-11-10' }] }, now)).toBe('late')
+  })
+
+  it('não esconde uma tarefa pendente atrasada, mas ignora atrasos de tarefas concluídas', () => {
+    const late = { ...task, id: 'u', due: '2026-11-11' }
+    expect(cardDueTone({ ...item, tasks: [task, late] }, now)).toBe('late')
+    expect(cardDueTone({ ...item, tasks: [task, { ...late, done: true }] }, now)).toBe('extended')
+  })
+
+  it('separa o estado no resumo e no plano, sem preocupar o Chiquinho', () => {
+    const summary = summarize([item], columns, now)
+    expect(summary.extended).toEqual([item])
+    expect(summary.late).toEqual([])
+    expect(briefing(summary, now).mood).toBe('skeptical')
+    const plan = buildPlan([item], columns, now)
+    expect(plan.extended.map(({ card }) => card.id)).toEqual([item.id])
+    expect(plan.overdue).toEqual([])
+    expect(plan.advance).toEqual([])
+    expect(plan.total).toBe(1)
+    expect(briefing(summarize([item, card({ id: 'late', due: '2026-11-01' })], columns, now), now).mood).toBe('worried')
+  })
+
+  it('a conclusão continua tendo prioridade sobre qualquer prazo', () => {
+    for (const done of [{ ...item, column: 'done' }, { ...item, tasks: [{ ...task, done: true }] }]) {
+      const summary = summarize([done], columns, now)
+      expect(summary.extended).toEqual([])
+      expect(summary.late).toEqual([])
+      expect(briefing(summary, now).mood).toBe('party')
+      expect(buildPlan([done], columns, now).total).toBe(0)
+    }
+  })
+})
+
 describe('ordenação', () => {
   const list = [{ id: 'a', position: 1000 }, { id: 'b', position: 2000 }, { id: 'c', position: 3000 }]
 
@@ -71,7 +119,7 @@ describe('ordenação', () => {
 })
 
 describe('resumo e filtros', () => {
-  const done = { id: 't', title: 't', done: true, elapsedSeconds: 0, timerStartedAt: null }
+  const done = { id: 't', title: 't', description: '', observations: '', due: '', done: true, elapsedSeconds: 0, timerStartedAt: null }
 
   it('considera concluída a demanda na última coluna ou com todas as tarefas feitas', () => {
     expect(isDone(card({ column: 'done' }), columns)).toBe(true)
@@ -122,7 +170,7 @@ describe('mensagens de erro', () => {
 
 describe('tempo das tarefas', () => {
   const start = new Date(2026, 10, 12, 15, 0).getTime()
-  const running = { id: 't', title: 'Escrever', done: false, elapsedSeconds: 120, timerStartedAt: new Date(start).toISOString() }
+  const running = { id: 't', title: 'Escrever', description: '', observations: '', due: '', done: false, elapsedSeconds: 120, timerStartedAt: new Date(start).toISOString() }
 
   it('soma o timer que está rodando ao tempo já registrado', () => {
     expect(taskSeconds(running, start + 90_000)).toBe(210)
@@ -135,7 +183,7 @@ describe('tempo das tarefas', () => {
 })
 
 describe('plano de foco', () => {
-  const task = (id: string, done: boolean) => ({ id, title: `Passo ${id}`, done, elapsedSeconds: 600, timerStartedAt: null })
+  const task = (id: string, done: boolean) => ({ id, title: `Passo ${id}`, description: '', observations: '', due: '', done, elapsedSeconds: 600, timerStartedAt: null })
   const three: Column[] = [columns[0], { id: 'doing', title: 'Em andamento', color: '#000', position: 1500 }, columns[1]]
 
   it('ordena: atrasadas, depois entregas em até 7 dias, depois o que já começou', () => {

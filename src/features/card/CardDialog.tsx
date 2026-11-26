@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Check, Copy, Pause, Play, Plus, Trash2, X } from 'lucide-react'
-import { formatDuration } from '../../lib/dates'
+import { useCallback, useEffect, useState } from 'react'
+import { Copy, Plus, Trash2 } from 'lucide-react'
 import { finishTask, isDone, taskSeconds } from '../../lib/insights'
 import { priorityLabels, TITLE_MAX, typeLabels, type Card, type CardType, type Column, type Discipline, type Priority, type Task } from '../../lib/types'
 import { MiniChico } from '../../mascot/MiniChico'
@@ -10,6 +9,7 @@ import { ConfirmDialog, Dialog } from '../../ui/Dialog'
 import { DisciplineSelect } from '../disciplines/DisciplineSelect'
 import { DueFields } from './DueFields'
 import { NotesSection } from './NotesSection'
+import { TaskRow } from './TaskRow'
 
 type Props = {
   card: Card
@@ -18,6 +18,7 @@ type Props = {
   boardName: string
   /** Falso enquanto o banco não tem observações (migration 0012). */
   notesReady: boolean
+  taskDetailsReady: boolean
   onNotesCount: (count: number) => void
   disciplines: Discipline[]
   /** Falso enquanto o banco não tem o cadastro de disciplinas: o campo volta a ser texto livre. */
@@ -35,9 +36,10 @@ const fieldsOf = (card: Card) => JSON.stringify([card.title, card.description, c
  * Detalhe da demanda. Os campos são salvos pelo botão "Salvar";
  * a lista de tarefas (marcar, adicionar, remover, timer) é salva na hora, como um checklist.
  */
-export function CardDialog({ card, columns, boardId, boardName, notesReady, onNotesCount, disciplines, disciplinesReady, onNewDiscipline, onClose, onSave, onDelete, onDuplicate }: Props) {
+export function CardDialog({ card, columns, boardId, boardName, notesReady, taskDetailsReady, onNotesCount, disciplines, disciplinesReady, onNewDiscipline, onClose, onSave, onDelete, onDuplicate }: Props) {
   const [draft, setDraft] = useState(card)
   const [newTask, setNewTask] = useState('')
+  const [dirtyTasks, setDirtyTasks] = useState<string[]>([])
   const [now, setNow] = useState(() => Date.now())
   const [saving, setSaving] = useState(false)
   const [confirm, setConfirm] = useState<'discard' | 'delete' | null>(null)
@@ -52,8 +54,12 @@ export function CardDialog({ card, columns, boardId, boardName, notesReady, onNo
 
   const dirty = fieldsOf(draft) !== fieldsOf(card)
   const [notesDirty, setNotesDirty] = useState(false)
+  const tasksDirty = dirtyTasks.length > 0
+  const onTaskDirty = useCallback((id: string, changed: boolean) => {
+    setDirtyTasks((current) => current.includes(id) === changed ? current : changed ? [...current, id] : current.filter((item) => item !== id))
+  }, [])
   const invalidRange = Boolean(draft.dueStart && draft.due && draft.dueStart > draft.due)
-  const canSave = dirty && draft.title.trim().length > 0 && !invalidRange && !saving
+  const canSave = dirty && draft.title.trim().length > 0 && !invalidRange && !saving && !tasksDirty
   const set = (patch: Partial<Card>) => setDraft((current) => ({ ...current, ...patch }))
   const completed = tasks.filter((task) => task.done).length
   // No detalhe o Chiquinho está sempre de lápis na mão; quando a demanda fecha, ele comemora e fica verde.
@@ -61,16 +67,18 @@ export function CardDialog({ card, columns, boardId, boardName, notesReady, onNo
   const celebrating = useCelebration(card.id, done)
 
   /** Tarefas são gravadas imediatamente sobre a versão já salva do card (sem levar junto campos em edição). */
-  function persistTasks(next: Task[]) {
+  async function persistTasks(next: Task[]) {
     const allDone = next.length > 0 && next.every((task) => task.done)
     const wasDone = tasks.length > 0 && tasks.every((task) => task.done)
-    void onSave({ ...card, tasks: next }).then((ok) => { if (ok && allDone && !wasDone) catSay('Todas as tarefas feitas! Isso merece um sachê.', 'party') })
+    const ok = await onSave({ ...card, tasks: next })
+    if (ok && allDone && !wasDone) catSay('Todas as tarefas feitas! Isso merece um sachê.', 'party')
+    return ok
   }
 
   function addTask() {
     const title = newTask.trim().slice(0, TITLE_MAX)
     if (!title) return
-    persistTasks([...tasks, { id: crypto.randomUUID(), title, done: false, elapsedSeconds: 0, timerStartedAt: null }])
+    void persistTasks([...tasks, { id: crypto.randomUUID(), title, description: '', observations: '', due: '', done: false, elapsedSeconds: 0, timerStartedAt: null }])
     setNewTask('')
   }
 
@@ -87,7 +95,7 @@ export function CardDialog({ card, columns, boardId, boardName, notesReady, onNo
     if (ok) { toast.success('Alterações salvas.'); onClose() }
   }
 
-  const requestClose = () => (dirty || notesDirty ? setConfirm('discard') : onClose())
+  const requestClose = () => (dirty || notesDirty || tasksDirty ? setConfirm('discard') : onClose())
   const column = columns.find((item) => item.id === draft.column)
 
   return (
@@ -124,7 +132,9 @@ export function CardDialog({ card, columns, boardId, boardName, notesReady, onNo
               {tasks.length > 0 && <div className="meter meter--lg" role="progressbar" aria-label="Progresso das tarefas" aria-valuemin={0} aria-valuemax={tasks.length} aria-valuenow={completed}><span style={{ width: `${(completed / tasks.length) * 100}%` }} /></div>}
               <ul className="tasks__list">
                 {tasks.map((task) => (
-                  <TaskRow key={task.id} task={task} seconds={taskSeconds(task, now)} onToggle={() => toggleTask(task.id)} onTimer={() => toggleTimer(task.id)} onRemove={() => persistTasks(tasks.filter((item) => item.id !== task.id))} />
+                  <TaskRow key={task.id} task={task} seconds={taskSeconds(task, now)} detailsReady={taskDetailsReady} onDirty={onTaskDirty}
+                    onSave={(details) => changeTask(task.id, (current) => ({ ...current, ...details }))}
+                    onToggle={() => void toggleTask(task.id)} onTimer={() => void toggleTimer(task.id)} onRemove={() => void persistTasks(tasks.filter((item) => item.id !== task.id))} />
                 ))}
               </ul>
               <form className="tasks__add" onSubmit={(event) => { event.preventDefault(); addTask() }}>
@@ -161,26 +171,8 @@ export function CardDialog({ card, columns, boardId, boardName, notesReady, onNo
           </aside>
         </div>
       </Dialog>
-      {confirm === 'discard' && <ConfirmDialog title="Descartar alterações?" text={dirty ? 'Você editou esta demanda e ainda não salvou.' : 'Há uma observação escrita que ainda não foi salva.'} confirmLabel="Descartar" danger onClose={() => setConfirm(null)} onConfirm={onClose} />}
+      {confirm === 'discard' && <ConfirmDialog title="Descartar alterações?" text={tasksDirty ? 'Há alterações ou comentários nas tarefas que ainda não foram salvos.' : dirty ? 'Você editou esta demanda e ainda não salvou.' : 'Há uma observação escrita que ainda não foi salva.'} confirmLabel="Descartar" danger onClose={() => setConfirm(null)} onConfirm={onClose} />}
       {confirm === 'delete' && <ConfirmDialog title="Excluir esta demanda?" text="Ela some do quadro junto com as tarefas. Você ainda tem alguns segundos para desfazer." confirmLabel="Excluir" danger onClose={() => setConfirm(null)} onConfirm={onDelete} />}
     </>
-  )
-}
-
-/** Uma linha do checklist. O Chiquinho da linha escreve enquanto o timer roda e comemora quando ela é concluída. */
-function TaskRow({ task, seconds, onToggle, onTimer, onRemove }: { task: Task; seconds: number; onToggle: () => void; onTimer: () => void; onRemove: () => void }) {
-  const timing = Boolean(task.timerStartedAt)
-  const celebrating = useCelebration(task.id, task.done)
-  return (
-    <li className={`task ${task.done ? 'task--done' : ''} ${celebrating ? 'task--celebrate' : ''}`}>
-      <button type="button" role="checkbox" aria-checked={task.done} aria-label={task.title} className="check" onClick={onToggle}>{task.done && <Check size={14} aria-hidden />}</button>
-      <span className="task__title">{task.title}</span>
-      <MiniChico className="task__cat" size={24} state={miniState({ celebrating, done: task.done, working: timing })} />
-      <span className={`task__time ${timing ? 'task__time--on' : ''}`}>{formatDuration(seconds)}</span>
-      <button type="button" className="icon-btn icon-btn--sm" aria-label={timing ? `Pausar timer de ${task.title}` : `Iniciar timer de ${task.title}`} title={timing ? 'Pausar timer' : 'Iniciar timer'} onClick={onTimer}>
-        {timing ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}
-      </button>
-      <button type="button" className="icon-btn icon-btn--sm" aria-label={`Remover tarefa ${task.title}`} onClick={onRemove}><X size={16} aria-hidden /></button>
-    </li>
   )
 }
