@@ -22,7 +22,9 @@ Pomodoro: fica na visão Foco (atalho `4`). Continua contando ao trocar de tela 
 
 ## Banco de dados
 
-Execute as migrations de `supabase/migrations/` em ordem, no SQL Editor do Supabase (`0001` a `0017`). Todas são aditivas.
+Execute as migrations de `supabase/migrations/` em ordem, no SQL Editor do Supabase (`0001` a `0018`). Todas são aditivas.
+
+A [0018_chiquinho_volume.sql](supabase/migrations/0018_chiquinho_volume.sql) guarda o volume do Chiquinho no perfil. Ela veio de outra branch como `0015_chiquinho_volume.sql` e foi renumerada para não colidir com a migration dos detalhes das tarefas. Se você já executou o SQL de volume manualmente, os dados continuam válidos; executar a 0018 novamente é seguro. Quem registra versões pelo Supabase CLI deve conferir o histórico remoto antes de sincronizar migrations: a versão 0015 pode ter sido usada para scripts diferentes nas duas branches.
 
 A [0015_task_details.sql](supabase/migrations/0015_task_details.sql) adiciona descrição e observações em texto às tarefas, com limite de 5000 caracteres por campo. O prazo individual usa a coluna `data_limite`, que já existia. Use a seta abaixo da tarefa para expandir sua descrição e conversa. Título, prazo e descrição são editados clicando no próprio texto; o check salva e o X ou Escape cancela. Enter salva título/prazo; Ctrl+Enter salva a descrição. É possível abrir várias tarefas e recolhê-las sem perder rascunhos. O prazo é independente da entrega da demanda e não altera o calendário ou os lembretes dela. Antes de aplicar a migration, o checklist, os timers e a edição de prazos continuam funcionando, mas a descrição fica indisponível.
 
