@@ -1,0 +1,31 @@
+/* src/features/settings/mcp.css */
+.mcp { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; font-size: var(--fs-md); }
+.mcp__privacy, .mcp__hint { color: var(--text-2); font-size: var(--fs-sm); }
+.mcp__connection { padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); }
+.mcp__connection code { font: inherit; font-weight: 700; }
+.mcp__connection .link { align-self: flex-start; }
+.mcp__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.mcp__actions > span { font-size: var(--fs-sm); color: var(--text-2); }
+.mcp-status { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3); background: var(--surface-2); border-radius: var(--r-md); font-size: var(--fs-sm); }
+.mcp-status > div { min-width: 0; overflow-wrap: anywhere; }
+.mcp-status[role='alert'] { background: var(--danger-soft); color: var(--danger); }
+.mcp__tokens { display: flex; flex-direction: column; gap: var(--sp-3); }
+.mcp-token { padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); display: flex; flex-direction: column; gap: var(--sp-3); overflow-wrap: anywhere; }
+.mcp-token > button { align-self: flex-start; }
+.mcp-token__heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); }
+.mcp-token__heading > span { font-size: var(--fs-sm); color: var(--text-2); }
+.mcp-token dl { display: grid; gap: var(--sp-2); font-size: var(--fs-sm); }
+.mcp-token dt { font-weight: 800; }
+.mcp-token dd { color: var(--text-2); }
+.mcp-token code { font: inherit; }
+.mcp__group { display: flex; flex-direction: column; gap: var(--sp-2); }
+.mcp__group legend { padding: var(--sp-2) 0; font-size: var(--fs-md); font-weight: 800; }
+.mcp__group .mcp__group { padding-inline-start: var(--sp-3); border-inline-start: 1px solid var(--border); }
+.mcp__check { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--hit); cursor: pointer; }
+.mcp__check input { margin: 0; accent-color: var(--accent); flex-shrink: 0; }
+.mcp__check span { overflow-wrap: anywhere; }
+.mcp__check small { display: block; color: var(--text-2); font-size: var(--fs-sm); }
+.mcp__boards { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); }
+.mcp-copy { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.mcp-copy > button { align-self: flex-start; }
+.mcp-copy__value { font-family: var(--font); font-size: var(--fs-sm); overflow-wrap: anywhere; white-space: pre-wrap; }

@@ -9,6 +9,7 @@ import { setPrefs, usePrefs, type Theme } from '../../state/prefs'
 import { Dialog } from '../../ui/Dialog'
 import { AvatarField } from './AvatarField'
 import { TelegramField } from './TelegramField'
+import { McpTokensField } from './McpTokensField'
 
 const themes: { value: Theme; label: string }[] = [
   { value: 'system', label: 'Igual ao sistema' },
@@ -109,6 +110,11 @@ export function SettingsDialog({ boardName, disciplinesCount, disciplinesOpen, o
         <section className="settings__section">
           <h3>Lembretes no Telegram</h3>
           <TelegramField />
+        </section>
+
+        <section className="settings__section">
+          <h3>Acesso para IAs (MCP)</h3>
+          <McpTokensField />
         </section>
 
         <section className="settings__section">

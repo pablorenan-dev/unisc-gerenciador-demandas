@@ -1,0 +1,26 @@
+{
+  "name": "ugd-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "wrangler dev --config ./wrangler.jsonc",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && wrangler deploy --config ./wrangler.jsonc --dry-run --outdir dist",
+    "deploy": "wrangler deploy --config ./wrangler.jsonc",
+    "secret:anon": "wrangler secret put SUPABASE_ANON_KEY --config ./wrangler.jsonc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261201.1",
+    "@types/node": "^24.19.2",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "wrangler": "4.170.0"
+  }
+}

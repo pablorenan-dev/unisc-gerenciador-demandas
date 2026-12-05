@@ -5,6 +5,8 @@ import { AVATAR_PATH, CARD_IMAGE_PATH, parseBlocks, type StoredBlock } from './b
 import { safeIcon } from './disciplines'
 import { defaultColumns, TASK_TEXT_MAX, type Board, type Card, type CardInput, type Bucket, type CardType, type Column, type Discipline, type DisciplineInput, type Note, type Priority, type Profile, type Task, type TaskComment, type TaskCommentsData, type TelegramSettings, type TelegramStatus } from './types'
 import { newestCommentFirst } from './taskComments'
+import type { CreatedMcpToken, McpScope, McpToken, McpTokenInput } from './types'
+import { friendlyError } from './supabase'
 
 export type CardPatch = Partial<Pick<Card, 'title' | 'description' | 'discipline' | 'disciplineId' | 'type' | 'priority' | 'dueStart' | 'due' | 'labels' | 'column' | 'position'>>
 export type ColumnPatch = Partial<Pick<Column, 'title' | 'color' | 'position'>>
@@ -24,6 +26,10 @@ export type UploadedImage = { blob: Blob; extension: 'webp' | 'jpg' }
 
 /** Tudo que a interface precisa do backend. A autorização real é a RLS do banco. */
 export interface Api {
+  /** null quando a migration 0019 não está disponível, inclusive no modo demonstração. */
+  listMcpTokens(): Promise<McpToken[] | null>
+  createMcpToken(input: McpTokenInput): Promise<CreatedMcpToken>
+  revokeMcpToken(id: string): Promise<void>
   listBoards(): Promise<Board[]>
   createBoard(name: string): Promise<Board>
   renameBoard(id: string, name: string): Promise<void>
@@ -73,6 +79,31 @@ export interface Api {
 
 /** Erros das funções do Telegram já vêm em português do banco; os demais viram uma frase genérica. */
 export class TelegramError extends Error {}
+
+/** Contém somente mensagens selecionadas pelo app, nunca a resposta bruta do banco. */
+export class McpError extends Error {}
+
+type McpTokenRow = {
+  id: string; nome: string; prefixo: string; escopos: McpScope[]; board_ids: string[] | null
+  expira_em: string | null; ultimo_uso_em: string | null; revogado_em: string | null; criado_em: string
+}
+const toMcpToken = (row: McpTokenRow): McpToken => ({
+  id: row.id, name: row.nome, prefix: row.prefixo, scopes: row.escopos, boardIds: row.board_ids,
+  expiresAt: row.expira_em, lastUsedAt: row.ultimo_uso_em, revokedAt: row.revogado_em, createdAt: row.criado_em,
+})
+const missingMcp = (error: { code?: string } | null) => Boolean(error && ['PGRST202', '42883'].includes(error.code ?? ''))
+function checkMcp(error: { code?: string; message: string } | null, fallback: string): void {
+  if (!error) return
+  if (missingMcp(error)) fallback = 'O acesso para IAs ainda não está ativo no servidor. A migration 0019 precisa ser aplicada.'
+  else if (error.code === '28000') fallback = 'Sua sessão expirou. Entre novamente.'
+  else if (error.code === '42501') fallback = 'Quadro indisponível ou sem permissão. Atualize a lista e tente novamente.'
+  else if (error.code === '23514' && error.message === 'Limite atingido: 10 tokens ativos por conta.') fallback = error.message
+  else if (error.code === '22023' && [
+    'O nome deve ter entre 1 e 80 caracteres.', 'Selecione escopos válidos.',
+    'Selecione ao menos um quadro.', 'A validade deve ser uma data futura.',
+  ].includes(error.message)) fallback = error.message
+  throw new McpError(friendlyError(error, fallback))
+}
 
 type Result = { error: { message: string; code?: string } | null }
 
@@ -485,6 +516,28 @@ export function createSupabaseApi(client: SupabaseClient, userId: string): Api {
       }
     },
 
+    async listMcpTokens() {
+      const { data, error } = await client.rpc('list_mcp_tokens')
+      if (missingMcp(error)) return null
+      checkMcp(error, 'Não foi possível carregar os tokens.')
+      return ((data ?? []) as McpTokenRow[]).map(toMcpToken)
+    },
+    async createMcpToken(input) {
+      const { data, error } = await client.rpc('create_mcp_token', {
+        nome: input.name.trim(), escopos: input.scopes, board_ids: input.boardIds, expira_em: input.expiresAt,
+      })
+      checkMcp(error, 'Não foi possível confirmar a criação. Atualize a lista antes de tentar novamente; se o token foi criado sem ser exibido, revogue-o.')
+      const value = data as { id?: string; token?: string; prefixo?: string } | null
+      if (!value?.id || !/^ugd_[0-9a-f]{64}$/.test(value.token ?? '') || value.prefixo !== value.token?.slice(0, 12)) {
+        throw new McpError('O servidor retornou um token inesperado. Atualize a lista e revogue o token criado antes de tentar novamente.')
+      }
+      return { id: value.id, token: value.token!, prefix: value.prefixo! }
+    },
+    async revokeMcpToken(id) {
+      const { error } = await client.rpc('revoke_mcp_token', { id })
+      checkMcp(error, 'Não foi possível revogar o token. Tente novamente.')
+    },
+
     async telegramConnect() {
       const { data, error } = await client.rpc('telegram_connect')
       if (error) throw new TelegramError(error.code === 'P0001' ? error.message : 'Não foi possível gerar o link de conexão.')
@@ -646,6 +699,9 @@ export function createDemoApi(options: { empty?: boolean } = {}): Api {
       return clone(comment)
     },
     async telegramStatus() { return { ...telegram } },
+    async listMcpTokens() { return null },
+    async createMcpToken() { throw new McpError('Tokens reais não estão disponíveis no modo demonstração.') },
+    async revokeMcpToken() { throw new McpError('Tokens reais não estão disponíveis no modo demonstração.') },
     async telegramConnect() {
       // No modo demo, a conta "conecta" sozinha alguns segundos depois de abrir o link.
       window.setTimeout(() => { telegram = { ...telegram, linked: true, username: 'visitante', firstName: 'Visitante' } }, 2500)

@@ -1,0 +1,25 @@
+// mcp/wrangler.jsonc
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ugd-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "dev": { "ip": "127.0.0.1", "port": 8788 },
+  "observability": { "enabled": false },
+  "vars": {
+    "SUPABASE_URL": "https://azshcowwwxnkwfpuzdcz.supabase.co",
+    "DEFAULT_TIMEZONE": "America/Sao_Paulo",
+    // Sem Origin (clientes nativos) é aceito; navegadores precisam estar nesta lista.
+    // Lista de origens exatas separadas por vírgula; nunca use '*'.
+    "ALLOWED_ORIGINS": ""
+  },
+  // SUPABASE_ANON_KEY: cadastrar com `npm run secret:anon` nesta pasta.
+  // IDs devem ser exclusivos na conta para não compartilhar contadores com outro Worker.
+  // Limites nativos são aproximados, por localização Cloudflare, não globais.
+  "ratelimits": [
+    { "name": "IP_RATE_LIMIT", "namespace_id": "191001", "simple": { "limit": 120, "period": 60 } },
+    { "name": "TOKEN_RATE_LIMIT", "namespace_id": "191002", "simple": { "limit": 60, "period": 60 } }
+  ]
+}

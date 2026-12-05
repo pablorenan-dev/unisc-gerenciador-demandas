@@ -47,6 +47,26 @@ export type Bucket = 'avatars' | 'card-images'
 export type TelegramSettings = { enabled: boolean; remindHour: number; daysAhead: number; timezone: string }
 export type TelegramStatus = TelegramSettings & { configured: boolean; linked: boolean; username: string | null; firstName: string | null }
 
+export const mcpScopes = ['boards:read', 'cards:read', 'cards:write', 'cards:delete', 'tasks:read', 'tasks:write', 'comments:read', 'comments:write', 'focus:read'] as const
+export type McpScope = typeof mcpScopes[number]
+export const MCP_TOKEN_NAME_MAX = 80
+export const MCP_ACTIVE_TOKEN_LIMIT = 10
+/** Metadados públicos da RPC; nunca contém segredo ou hash. */
+export type McpToken = {
+  id: string
+  name: string
+  prefix: string
+  scopes: McpScope[]
+  boardIds: string[] | null
+  expiresAt: string | null
+  lastUsedAt: string | null
+  revokedAt: string | null
+  createdAt: string
+}
+export type McpTokenInput = Pick<McpToken, 'name' | 'scopes' | 'boardIds' | 'expiresAt'>
+/** Resposta exclusiva da criação; manter somente na memória do diálogo. */
+export type CreatedMcpToken = { id: string; token: string; prefix: string }
+
 export type Discipline = { id: string; name: string; icon: DisciplineIcon; color: string }
 export type DisciplineInput = Omit<Discipline, 'id'>
 
